@@ -1,20 +1,18 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import './Records.css'
+import { EmptyState, LoadingState, PageHeader, StatusBadge, cn } from '../components/ui'
 
 export default function Records() {
-  const [records, setRecords]     = useState([])
-  const [summary, setSummary]     = useState([])
-  const [loading, setLoading]     = useState(false)
-  const [hodId, setHodId]         = useState(null)
-  const [searched, setSearched]   = useState(false)
-
-  // Filters
-  const [yearFilter, setYearFilter]   = useState('')
-  const [fromDate, setFromDate]       = useState('')
-  const [toDate, setToDate]           = useState('')
+  const [records, setRecords] = useState([])
+  const [summary, setSummary] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [hodId, setHodId] = useState(null)
+  const [searched, setSearched] = useState(false)
+  const [yearFilter, setYearFilter] = useState('')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
   const [subjectFilter, setSubjectFilter] = useState('')
-  const [viewMode, setViewMode]       = useState('summary') // 'summary' | 'detailed'
+  const [viewMode, setViewMode] = useState('summary')
 
   async function getHodId() {
     if (hodId) return hodId
@@ -26,16 +24,16 @@ export default function Records() {
   async function handleFilter() {
     setLoading(true)
     setSearched(true)
+
     try {
       const hid = await getHodId()
 
-      // Get all teachers for this HOD
       const { data: teachers } = await supabase
         .from('teacher')
         .select('id')
         .eq('hod_id', hid)
 
-      const teacherIds = teachers?.map(t => t.id) || []
+      const teacherIds = teachers?.map((teacher) => teacher.id) || []
       if (!teacherIds.length) {
         setRecords([])
         setSummary([])
@@ -43,22 +41,20 @@ export default function Records() {
         return
       }
 
-      // Build session query
-      let sessQuery = supabase
+      let sessionQuery = supabase
         .from('attendance_session')
         .select('id, subject, year, date, teacher:teacher_id(name)')
         .in('teacher_id', teacherIds)
 
-      if (yearFilter)    sessQuery = sessQuery.eq('year', parseInt(yearFilter))
-      if (fromDate)      sessQuery = sessQuery.gte('date', fromDate)
-      if (toDate)        sessQuery = sessQuery.lte('date', toDate)
-      if (subjectFilter) sessQuery = sessQuery.ilike('subject', `%${subjectFilter}%`)
+      if (yearFilter) sessionQuery = sessionQuery.eq('year', parseInt(yearFilter, 10))
+      if (fromDate) sessionQuery = sessionQuery.gte('date', fromDate)
+      if (toDate) sessionQuery = sessionQuery.lte('date', toDate)
+      if (subjectFilter) sessionQuery = sessionQuery.ilike('subject', `%${subjectFilter}%`)
 
-      const { data: sessions, error: sessErr } = await sessQuery
-      if (sessErr) throw sessErr
+      const { data: sessions, error: sessionError } = await sessionQuery
+      if (sessionError) throw sessionError
 
-      const sessionIds = sessions?.map(s => s.id) || []
-
+      const sessionIds = sessions?.map((session) => session.id) || []
       if (!sessionIds.length) {
         setRecords([])
         setSummary([])
@@ -66,152 +62,113 @@ export default function Records() {
         return
       }
 
-      // Get all records for these sessions
-      const { data: recs, error: recErr } = await supabase
+      const { data: fetchedRecords, error: recordError } = await supabase
         .from('attendance_record')
         .select('*, student:student_id(name, enrollment_no, year)')
         .in('session_id', sessionIds)
         .order('marked_at', { ascending: false })
 
-      if (recErr) throw recErr
+      if (recordError) throw recordError
 
-      // Enrich records with session info
-      const sessMap = {}
-      sessions?.forEach(s => { sessMap[s.id] = s })
+      const sessionMap = {}
+      sessions?.forEach((session) => {
+        sessionMap[session.id] = session
+      })
 
-      const enriched = recs?.map(r => ({
-        ...r,
-        session: sessMap[r.session_id],
+      const enriched = fetchedRecords?.map((record) => ({
+        ...record,
+        session: sessionMap[record.session_id],
       })) || []
+
+      enriched.sort((left, right) => {
+        const leftEnrollment = left.student?.enrollment_no || ''
+        const rightEnrollment = right.student?.enrollment_no || ''
+        return leftEnrollment.localeCompare(rightEnrollment, undefined, { numeric: true, sensitivity: 'base' })
+      })
 
       setRecords(enriched)
 
-      // Build per-student summary
       const studentMap = {}
-      enriched.forEach(r => {
-        const sid = r.student_id
-        if (!studentMap[sid]) {
-          studentMap[sid] = {
-            id:           sid,
-            name:         r.student?.name || '—',
-            enrollment:   r.student?.enrollment_no || '—',
-            year:         r.student?.year,
-            present:      0,
-            total:        0,
-            subjects:     new Set(),
+      enriched.forEach((record) => {
+        const studentId = record.student_id
+        if (!studentMap[studentId]) {
+          studentMap[studentId] = {
+            id: studentId,
+            name: record.student?.name || '--',
+            enrollment: record.student?.enrollment_no || '--',
+            year: record.student?.year,
+            present: 0,
+            total: 0,
+            subjects: new Set(),
           }
         }
-        studentMap[sid].total++
-        if (r.status === 'present') studentMap[sid].present++
-        if (r.session?.subject) studentMap[sid].subjects.add(r.session.subject)
+
+        studentMap[studentId].total += 1
+        if (record.status === 'present') studentMap[studentId].present += 1
+        if (record.session?.subject) studentMap[studentId].subjects.add(record.session.subject)
       })
 
-      const summaryList = Object.values(studentMap).map(s => ({
-        ...s,
-        pct:      s.total > 0 ? Math.round((s.present / s.total) * 100) : 0,
-        subjects: [...s.subjects].join(', '),
+      const summaryList = Object.values(studentMap).map((student) => ({
+        ...student,
+        pct: student.total > 0 ? Math.round((student.present / student.total) * 100) : 0,
+        subjects: [...student.subjects].join(', '),
       }))
 
-      // Sort by percentage ascending (low attendance first)
-      summaryList.sort((a, b) => a.pct - b.pct)
+      summaryList.sort((left, right) => {
+        const leftEnrollment = left.enrollment || ''
+        const rightEnrollment = right.enrollment || ''
+        return leftEnrollment.localeCompare(rightEnrollment, undefined, { numeric: true, sensitivity: 'base' })
+      })
       setSummary(summaryList)
-
-    } catch (err) {
-      console.error(err)
+    } catch (error) {
+      console.error(error)
     } finally {
       setLoading(false)
     }
   }
 
-  function pctColor(pct) {
-    if (pct >= 75) return 'var(--green)'
-    if (pct >= 50) return 'var(--amber)'
-    return 'var(--red)'
-  }
-
-  function formatDate(d) {
-    if (!d) return '—'
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: 'numeric', month: 'short', year: 'numeric'
-    })
-  }
-
-  function formatTime(ts) {
-    if (!ts) return '—'
-    return new Date(ts).toLocaleTimeString('en-IN', {
-      hour: '2-digit', minute: '2-digit'
-    })
-  }
-
-  // Stats from summary
-  const below75  = summary.filter(s => s.pct < 75).length
-  const above75  = summary.filter(s => s.pct >= 75).length
-  const avgPct   = summary.length
-    ? Math.round(summary.reduce((a, s) => a + s.pct, 0) / summary.length)
-    : 0
+  const below75 = summary.filter((student) => student.pct < 75).length
+  const above75 = summary.filter((student) => student.pct >= 75).length
+  const avgPct = summary.length ? Math.round(summary.reduce((sum, student) => sum + student.pct, 0) / summary.length) : 0
 
   return (
-    <div className="records-page">
+    <div className="page-shell">
+      <PageHeader
+        title="Attendance records"
+        subtitle="Filter by date range, year, or subject to inspect detailed and summary attendance."
+      />
 
-      {/* ── HEADER ── */}
-      <div className="page-header">
-        <div>
-          <h2>Attendance Records</h2>
-          <p>Filter by date range, year or subject</p>
-        </div>
-      </div>
-
-      {/* ── FILTER PANEL ── */}
-      <div className="filter-panel">
-        <div className="filter-grid">
-
-          <div className="filter-field">
-            <label>From Date</label>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={e => setFromDate(e.target.value)}
-            />
-          </div>
-
-          <div className="filter-field">
-            <label>To Date</label>
-            <input
-              type="date"
-              value={toDate}
-              onChange={e => setToDate(e.target.value)}
-            />
-          </div>
-
-          <div className="filter-field">
-            <label>Year</label>
-            <select
-              value={yearFilter}
-              onChange={e => setYearFilter(e.target.value)}
-            >
+      <div className="surface-panel p-5">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Field label="From date">
+            <input type="date" className="field-input" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+          </Field>
+          <Field label="To date">
+            <input type="date" className="field-input" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+          </Field>
+          <Field label="Year">
+            <select className="field-select" value={yearFilter} onChange={(event) => setYearFilter(event.target.value)}>
               <option value="">All Years</option>
               <option value="1">Year 1</option>
               <option value="2">Year 2</option>
               <option value="3">Year 3</option>
               <option value="4">Year 4</option>
             </select>
-          </div>
-
-          <div className="filter-field">
-            <label>Subject</label>
+          </Field>
+          <Field label="Subject">
             <input
               type="text"
-              placeholder="e.g. Data Structures"
+              className="field-input"
+              placeholder="Data Structures"
               value={subjectFilter}
-              onChange={e => setSubjectFilter(e.target.value)}
+              onChange={(event) => setSubjectFilter(event.target.value)}
             />
-          </div>
-
+          </Field>
         </div>
 
-        <div className="filter-actions">
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
           <button className="btn-primary" onClick={handleFilter} disabled={loading}>
-            {loading ? 'Searching…' : 'Search Records'}
+            {loading ? 'Searching...' : 'Search records'}
           </button>
           <button
             className="btn-ghost"
@@ -230,74 +187,47 @@ export default function Records() {
         </div>
       </div>
 
-      {/* ── RESULTS ── */}
       {loading ? (
-        <div className="page-loading"><div className="spin" /></div>
-
+        <LoadingState label="Searching attendance records..." />
       ) : !searched ? (
-        <div className="page-empty">
-          <span>🗂️</span>
-          <p>Set filters above and click Search Records</p>
-        </div>
-
+        <EmptyState icon="AR" text="Set your filters and run a search to load attendance records." />
       ) : summary.length === 0 ? (
-        <div className="page-empty">
-          <span>📭</span>
-          <p>No records found for selected filters</p>
-        </div>
-
+        <EmptyState icon="NR" text="No records found for the selected filters." />
       ) : (
         <>
-          {/* ── QUICK STATS ── */}
-          <div className="rec-stats-row">
-            <div className="rec-stat">
-              <div className="rec-stat-val">{summary.length}</div>
-              <div className="rec-stat-label">Students</div>
-            </div>
-            <div className="rec-stat">
-              <div className="rec-stat-val">{records.length}</div>
-              <div className="rec-stat-label">Total Records</div>
-            </div>
-            <div className="rec-stat">
-              <div className="rec-stat-val" style={{ color: 'var(--green)' }}>{above75}</div>
-              <div className="rec-stat-label">Above 75%</div>
-            </div>
-            <div className="rec-stat">
-              <div className="rec-stat-val" style={{ color: 'var(--red)' }}>{below75}</div>
-              <div className="rec-stat-label">Below 75%</div>
-            </div>
-            <div className="rec-stat">
-              <div
-                className="rec-stat-val"
-                style={{ color: pctColor(avgPct) }}
-              >
-                {avgPct}%
-              </div>
-              <div className="rec-stat-label">Avg Attendance</div>
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <StatTile label="Students" value={summary.length} />
+            <StatTile label="Total Records" value={records.length} />
+            <StatTile label="Above 75%" value={above75} tone="text-emerald-300" />
+            <StatTile label="Below 75%" value={below75} tone="text-rose-300" />
+            <StatTile label="Avg Attendance" value={`${avgPct}%`} tone={toneText(avgPct)} />
           </div>
 
-          {/* ── VIEW TOGGLE ── */}
-          <div className="view-toggle">
+          <div className="flex w-full flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-2 sm:w-fit sm:flex-row">
             <button
-              className={viewMode === 'summary' ? 'toggle-btn active' : 'toggle-btn'}
+              className={cn(
+                'rounded-xl px-4 py-2 text-sm font-medium transition',
+                viewMode === 'summary' ? 'bg-amber-300 text-slate-950' : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+              )}
               onClick={() => setViewMode('summary')}
             >
-              Student Summary
+              Student summary
             </button>
             <button
-              className={viewMode === 'detailed' ? 'toggle-btn active' : 'toggle-btn'}
+              className={cn(
+                'rounded-xl px-4 py-2 text-sm font-medium transition',
+                viewMode === 'detailed' ? 'bg-amber-300 text-slate-950' : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+              )}
               onClick={() => setViewMode('detailed')}
             >
-              Detailed Records
+              Detailed records
             </button>
           </div>
 
-          {/* ── SUMMARY VIEW ── */}
-          {viewMode === 'summary' && (
+          {viewMode === 'summary' ? (
             <div className="table-card">
               <div className="tbl-wrap">
-                <table>
+                <table className="app-table">
                   <thead>
                     <tr>
                       <th>#</th>
@@ -312,45 +242,25 @@ export default function Records() {
                     </tr>
                   </thead>
                   <tbody>
-                    {summary.map((s, i) => (
-                      <tr key={s.id}>
-                        <td className="muted-text">{i + 1}</td>
-                        <td><strong>{s.name}</strong></td>
+                    {summary.map((student, index) => (
+                      <tr key={student.id}>
+                        <td className="text-slate-500">{index + 1}</td>
+                        <td className="font-semibold text-white">{student.name}</td>
+                        <td><span className="code-pill">{student.enrollment}</span></td>
+                        <td><span className="year-chip">Year {student.year}</span></td>
+                        <td className="max-w-[16rem] truncate text-slate-400">{student.subjects}</td>
+                        <td className="font-semibold text-emerald-300">{student.present}</td>
+                        <td>{student.total}</td>
                         <td>
-                          <code className="code-text">{s.enrollment}</code>
-                        </td>
-                        <td>
-                          <span className="year-chip">Year {s.year}</span>
-                        </td>
-                        <td className="muted-text subject-cell">{s.subjects}</td>
-                        <td style={{ color: 'var(--green)', fontWeight: 600 }}>
-                          {s.present}
-                        </td>
-                        <td>{s.total}</td>
-                        <td>
-                          <div className="pct-cell">
-                            <span
-                              className="pct-num"
-                              style={{ color: pctColor(s.pct) }}
-                            >
-                              {s.pct}%
-                            </span>
-                            <div className="mini-bar">
-                              <div
-                                className="mini-bar-fill"
-                                style={{
-                                  width: s.pct + '%',
-                                  background: pctColor(s.pct)
-                                }}
-                              />
+                          <div className="flex min-w-[12rem] items-center gap-3">
+                            <span className={cn('w-12 font-semibold', toneText(student.pct))}>{student.pct}%</span>
+                            <div className="h-2 flex-1 rounded-full bg-white/[0.06]">
+                              <div className={cn('h-2 rounded-full', toneBar(student.pct))} style={{ width: `${student.pct}%` }} />
                             </div>
                           </div>
                         </td>
                         <td>
-                          {s.pct >= 75
-                            ? <span className="badge badge-green">✓ Safe</span>
-                            : <span className="badge badge-red">⚠ Low</span>
-                          }
+                          {student.pct >= 75 ? <StatusBadge tone="success">Safe</StatusBadge> : <StatusBadge tone="danger">Low</StatusBadge>}
                         </td>
                       </tr>
                     ))}
@@ -358,13 +268,10 @@ export default function Records() {
                 </table>
               </div>
             </div>
-          )}
-
-          {/* ── DETAILED VIEW ── */}
-          {viewMode === 'detailed' && (
+          ) : (
             <div className="table-card">
               <div className="tbl-wrap">
-                <table>
+                <table className="app-table">
                   <thead>
                     <tr>
                       <th>#</th>
@@ -380,44 +287,23 @@ export default function Records() {
                     </tr>
                   </thead>
                   <tbody>
-                    {records.map((r, i) => (
-                      <tr key={r.id}>
-                        <td className="muted-text">{i + 1}</td>
-                        <td><strong>{r.student?.name || '—'}</strong></td>
+                    {records.map((record, index) => (
+                      <tr key={record.id}>
+                        <td className="text-slate-500">{index + 1}</td>
+                        <td className="font-semibold text-white">{record.student?.name || '--'}</td>
+                        <td><span className="code-pill">{record.student?.enrollment_no || '--'}</span></td>
+                        <td>{record.session?.subject || '--'}</td>
+                        <td><span className="year-chip">Year {record.session?.year}</span></td>
+                        <td className="text-slate-400">{formatDate(record.session?.date)}</td>
+                        <td className="text-slate-400">{formatTime(record.marked_at)}</td>
                         <td>
-                          <code className="code-text">
-                            {r.student?.enrollment_no || '—'}
-                          </code>
-                        </td>
-                        <td>{r.session?.subject || '—'}</td>
-                        <td>
-                          <span className="year-chip">
-                            Year {r.session?.year}
-                          </span>
-                        </td>
-                        <td className="muted-text">
-                          {formatDate(r.session?.date)}
-                        </td>
-                        <td className="muted-text">
-                          {formatTime(r.marked_at)}
+                          {record.status === 'present' ? <StatusBadge tone="success">Present</StatusBadge> : <StatusBadge tone="danger">Absent</StatusBadge>}
                         </td>
                         <td>
-                          {r.status === 'present'
-                            ? <span className="badge badge-green">✓ Present</span>
-                            : <span className="badge badge-red">✗ Absent</span>
-                          }
+                          {record.face_verified ? <StatusBadge tone="success">Yes</StatusBadge> : <StatusBadge tone="muted">No</StatusBadge>}
                         </td>
                         <td>
-                          {r.face_verified
-                            ? <span className="badge badge-green">✓</span>
-                            : <span className="badge badge-muted">—</span>
-                          }
-                        </td>
-                        <td>
-                          {r.is_manual_edit
-                            ? <span className="badge badge-amber">Edited</span>
-                            : <span className="badge badge-muted">—</span>
-                          }
+                          {record.is_manual_edit ? <StatusBadge tone="warning">Edited</StatusBadge> : <StatusBadge tone="muted">No</StatusBadge>}
                         </td>
                       </tr>
                     ))}
@@ -428,7 +314,55 @@ export default function Records() {
           )}
         </>
       )}
-
     </div>
   )
+}
+
+function Field({ label, children }) {
+  return (
+    <div className="field-stack">
+      <label className="field-label">{label}</label>
+      {children}
+    </div>
+  )
+}
+
+function StatTile({ label, value, tone = 'text-white' }) {
+  return (
+    <div className="surface-panel p-5 text-center">
+      <div className={cn('text-3xl font-bold', tone)} style={{ fontFamily: 'var(--font-display)' }}>
+        {value}
+      </div>
+      <div className="mt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{label}</div>
+    </div>
+  )
+}
+
+function toneText(pct) {
+  if (pct >= 75) return 'text-emerald-300'
+  if (pct >= 50) return 'text-amber-200'
+  return 'text-rose-300'
+}
+
+function toneBar(pct) {
+  if (pct >= 75) return 'bg-emerald-400'
+  if (pct >= 50) return 'bg-amber-300'
+  return 'bg-rose-400'
+}
+
+function formatDate(value) {
+  if (!value) return '--'
+  return new Date(value).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function formatTime(timestamp) {
+  if (!timestamp) return '--'
+  return new Date(timestamp).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }

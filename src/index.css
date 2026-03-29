@@ -1,50 +1,199 @@
+@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+
 :root {
-  --bg:       #09090e;
-  --surface:  #111116;
-  --surface2: #18181f;
-  --surface3: #1e1e28;
-  --border:   rgba(255,255,255,0.07);
-  --border2:  rgba(255,255,255,0.13);
-  --accent:   #6c63ff;
-  --accent2:  #a594ff;
-  --green:    #3ecf72;
-  --green-bg: rgba(62,207,114,0.1);
-  --red:      #f05a5a;
-  --red-bg:   rgba(240,90,90,0.1);
-  --amber:    #f0a030;
-  --amber-bg: rgba(240,160,48,0.1);
-  --blue:     #4fa8f0;
-  --blue-bg:  rgba(79,168,240,0.1);
-  --text:     #e8e8f2;
-  --muted:    #7070a0;
-  --muted2:   #4a4a68;
-  --font-head:'Syne', sans-serif;
-  --font-body:'DM Sans', sans-serif;
-  --r:  10px;
-  --r2: 14px;
-  --r3: 18px;
+  color-scheme: dark;
+  --font-display: "Open Sans", "Segoe UI", sans-serif;
+  --font-body: "Open Sans", "Segoe UI", sans-serif;
 }
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 15px; }
-body {
-  font-family: var(--font-body);
-  background: var(--bg);
-  color: var(--text);
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
+@theme inline {
+  --font-sans: var(--font-body);
 }
-::selection { background: var(--accent); color: #fff; }
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
 
-.spin {
-  display: inline-block;
-  width: 24px; height: 24px;
-  border: 2px solid var(--border2);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin .7s linear infinite;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: 15px;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at top, rgba(245, 158, 11, 0.12), transparent 28%),
+      linear-gradient(180deg, #111827 0%, #09090e 32%, #05060a 100%);
+    color: #e5e7eb;
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background: rgba(245, 158, 11, 0.75);
+    color: #111827;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+  }
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+
+@layer components {
+  .surface-panel {
+    @apply rounded-3xl border border-white/10 bg-[#111116]/92 shadow-[0_24px_80px_rgba(0,0,0,0.35)];
+  }
+
+  .soft-panel {
+    @apply rounded-2xl border border-white/10 bg-white/[0.03];
+  }
+
+  .page-shell {
+    @apply mx-auto flex max-w-[1200px] flex-col gap-5;
+  }
+
+  .page-header {
+    @apply flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between;
+  }
+
+  .page-title {
+    @apply text-2xl font-bold tracking-tight text-white;
+    font-family: var(--font-display);
+  }
+
+  .page-subtitle {
+    @apply mt-1 text-sm text-slate-400;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-sm font-medium text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .filter-input,
+  .filter-select,
+  .field-input,
+  .field-select {
+    @apply w-full rounded-xl border border-white/10 bg-[#18181f] px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-amber-300/70 focus:ring-2 focus:ring-amber-300/20;
+  }
+
+  .field-label {
+    @apply block text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400;
+  }
+
+  .field-stack {
+    @apply space-y-2;
+  }
+
+  .table-card {
+    @apply overflow-hidden rounded-3xl border border-white/10 bg-[#111116]/92 shadow-[0_24px_80px_rgba(0,0,0,0.28)];
+  }
+
+  .tbl-wrap {
+    @apply overflow-x-auto;
+  }
+
+  .app-table {
+    @apply min-w-full text-left text-sm;
+  }
+
+  .app-table thead th {
+    @apply bg-white/[0.04] px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400;
+  }
+
+  .app-table tbody td {
+    @apply border-t border-white/[0.06] px-4 py-3 align-middle text-slate-200;
+  }
+
+  .app-table tbody tr:hover td {
+    @apply bg-white/[0.02];
+  }
+
+  .year-chip {
+    @apply inline-flex items-center rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200;
+  }
+
+  .code-pill {
+    @apply inline-flex items-center rounded-lg border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 font-mono text-xs text-amber-200;
+  }
+
+  .page-loading {
+    @apply flex items-center justify-center py-20;
+  }
+
+  .page-empty {
+    @apply flex flex-col items-center justify-center gap-3 rounded-3xl border border-white/10 bg-[#111116]/92 px-6 py-16 text-center text-sm text-slate-400 shadow-[0_24px_80px_rgba(0,0,0,0.35)];
+  }
+
+  .page-empty-icon {
+    @apply flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-base font-semibold text-slate-500;
+  }
+
+  .form-error {
+    @apply rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300;
+  }
+
+  .modal-overlay {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm;
+  }
+
+  .modal-card {
+    @apply w-full max-h-[90vh] overflow-y-auto rounded-3xl border border-white/10 bg-[#111116]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-7;
+  }
+
+  .modal-card-lg {
+    @apply max-w-4xl;
+  }
+
+  .muted-text {
+    @apply text-sm text-slate-400;
+  }
+
+  .spin {
+    @apply inline-block h-6 w-6 rounded-full border-2 border-white/15 border-t-amber-300;
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

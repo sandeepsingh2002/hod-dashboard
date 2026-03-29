@@ -1,27 +1,24 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import './Login.css'
 
 export default function Login() {
-  const [email, setEmail]       = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [loading, setLoading]   = useState(false)
-  const [error, setError]       = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  async function handleLogin(e) {
-    e.preventDefault()
+  async function handleLogin(event) {
+    event.preventDefault()
     setError('')
 
-    // Basic validation
     if (!email || !password) {
-      setError('Please enter email and password')
+      setError('Please enter email and password.')
       return
     }
 
     setLoading(true)
 
     try {
-      // Step 1 — Sign in with Supabase Auth
       const { data, error: authError } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -29,8 +26,6 @@ export default function Login() {
 
       if (authError) throw authError
 
-      // Step 2 — Check if this user exists in the hod table
-      // This ensures only HODs can log in, not just any Supabase Auth user
       const { data: hodData, error: hodError } = await supabase
         .from('hod')
         .select('*')
@@ -38,15 +33,11 @@ export default function Login() {
         .single()
 
       if (hodError || !hodData) {
-        // Not an HOD — sign them out immediately
         await supabase.auth.signOut()
         throw new Error('No HOD account found for this email.')
       }
-
-      // ✅ Login successful — App.jsx will auto redirect via onAuthStateChange
-
-    } catch (err) {
-      setError(err.message || 'Login failed. Please try again.')
+    } catch (loginError) {
+      setError(loginError.message || 'Login failed. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -54,90 +45,104 @@ export default function Login() {
 
   async function handleForgotPassword() {
     if (!email) {
-      setError('Enter your email above first, then click Forgot Password')
+      setError('Enter your email first, then try password reset.')
       return
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + '/login',
+
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`,
     })
-    if (error) {
-      setError(error.message)
-    } else {
-      setError('')
-      alert('Password reset email sent! Check your inbox.')
+
+    if (resetError) {
+      setError(resetError.message)
+      return
     }
+
+    setError('')
+    alert('Password reset email sent. Check your inbox.')
   }
 
   return (
-    <div className="login-page">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute left-1/2 top-[-10rem] h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-amber-300/10 blur-3xl" />
+        <div className="absolute bottom-[-8rem] right-[-6rem] h-[18rem] w-[18rem] rounded-full bg-cyan-400/10 blur-3xl" />
+      </div>
 
-      {/* Background glow */}
-      <div className="login-glow" />
-
-      <div className="login-box">
-
-        {/* Brand */}
-        <div className="brand">
-          <div className="brand-icon">🎓</div>
-          <div className="brand-name">
-            Attendance<span>OS</span>
+      <div className="surface-panel relative z-10 w-full max-w-md p-8 sm:p-10">
+        <div className="mb-8 flex items-center gap-4">
+          <div className="flex h-14 w-18 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-cyan-300 text-base font-bold text-slate-950">
+            WAMS
+          </div>
+          <div>
+            <div className="text-xl font-bold tracking-tight text-white" style={{ fontFamily: 'var(--font-display)' }}>
+              Wireless Attendance Management System
+            </div>
+            <div className="text-xs uppercase tracking-[0.18em] text-slate-500">
+              HOD portal
+            </div>
           </div>
         </div>
 
-        {/* Heading */}
-        <h2 className="login-title">HOD Portal</h2>
-        <p className="login-sub">Sign in with your Head of Department credentials</p>
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight text-white" style={{ fontFamily: 'var(--font-display)' }}>
+            Sign in
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            This is the head of department dashboard sign in to manage attendance, sessions, and reports.
+          </p>
+        </div>
 
-        {/* Form */}
-        <form onSubmit={handleLogin}>
-
-          <div className="field">
-            <label>Email Address</label>
+        <form className="space-y-5" onSubmit={handleLogin}>
+          <div className="field-stack">
+            <label className="field-label" htmlFor="email">
+              Email address
+            </label>
             <input
+              id="email"
               type="email"
+              className="field-input"
               placeholder="hod@college.edu"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
             />
           </div>
 
-          <div className="field">
-            <label>Password</label>
+          <div className="field-stack">
+            <label className="field-label" htmlFor="password">
+              Password
+            </label>
             <input
+              id="password"
               type="password"
-              placeholder="••••••••"
+              className="field-input"
+              placeholder="Enter your password"
               value={password}
-              onChange={e => setPassword(e.target.value)}
+              onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
             />
           </div>
 
-          {/* Error message */}
-          {error && <div className="login-error">{error}</div>}
+          {error ? <div className="form-error">{error}</div> : null}
 
-          {/* Submit */}
-          <button
-            type="submit"
-            className="login-btn"
-            disabled={loading}
-          >
-            {loading ? <span className="spin" style={{width:18,height:18}} /> : 'Sign In →'}
+          <button type="submit" className="btn-primary w-full" disabled={loading}>
+            {loading ? (
+              <span className="flex items-center gap-3">
+                <span className="spin h-[18px] w-[18px]" />
+                Signing in...
+              </span>
+            ) : (
+              'Sign in'
+            )}
           </button>
-
         </form>
 
-        {/* Forgot password */}
-        <div className="login-footer">
-          <button
-            type="button"
-            className="forgot-btn"
-            onClick={handleForgotPassword}
-          >
-            Forgot password?
+        <div className="mt-6 flex items-center justify-between gap-4 text-sm text-slate-400">
+          <button type="button" className="font-medium text-amber-200 transition hover:text-amber-100" onClick={handleForgotPassword}>
+            Forgot password
           </button>
         </div>
-
       </div>
     </div>
   )
